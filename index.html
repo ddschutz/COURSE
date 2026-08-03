@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F2420">
+<title>Ddshop — Listes de courses</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --paper: #EFEDE6;
+    --paper-raised: #F7F5EE;
+    --ink: #1F2420;
+    --ink-soft: #5A5F58;
+    --line: #D8D4C8;
+
+    --c-drive: #3A5A8C;
+    --c-magasin: #3C6E47;
+    --c-bricolage: #C08A28;
+    --c-bio: #6B8E4E;
+    --c-ikea: #1B3A63;
+    --c-autre: #6B5B7B;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    height: 100%;
+    overscroll-behavior-y: contain;
+  }
+
+  #app { display: flex; flex-direction: column; height: 100dvh; max-width: 560px; margin: 0 auto; }
+
+  /* --- Ecran de connexion --- */
+  #login-screen {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 32px; text-align: center; gap: 20px;
+  }
+  #login-screen h1 {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 22px; letter-spacing: 0.02em; margin: 0;
+  }
+  #login-screen p { color: var(--ink-soft); margin: 0; font-size: 14px; max-width: 320px; }
+  #login-btn {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--ink); color: var(--paper-raised);
+    border: none; border-radius: 4px; padding: 14px 22px;
+    font-size: 15px; font-family: inherit; cursor: pointer;
+  }
+  #login-btn:active { transform: scale(0.98); }
+  #login-error { color: #A13A3A; font-size: 13px; display: none; }
+
+  /* --- Barre d'onglets (fiches de classeur) --- */
+  #tabs {
+    display: flex; overflow-x: auto; gap: 2px; padding: 10px 10px 0 10px;
+    scrollbar-width: none;
+  }
+  #tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    flex: 0 0 auto;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 9px 14px 8px;
+    background: var(--paper);
+    color: var(--ink-soft);
+    border: none;
+    border-radius: 6px 6px 0 0;
+    position: relative;
+    cursor: pointer;
+    opacity: 0.6;
+  }
+  .tab.active {
+    background: var(--paper-raised);
+    color: var(--ink);
+    opacity: 1;
+    box-shadow: 0 -2px 6px rgba(0,0,0,0.04);
+  }
+  .tab.active::after {
+    content: '';
+    position: absolute; left: 10px; right: 10px; bottom: -2px; height: 3px;
+    background: var(--tab-color, var(--ink));
+    border-radius: 2px 2px 0 0;
+  }
+
+  /* --- Zone liste --- */
+  #list-area {
+    flex: 1; overflow-y: auto;
+    background: var(--paper-raised);
+    padding: 4px 16px 100px;
+  }
+
+  #empty-state {
+    text-align: center; color: var(--ink-soft); font-size: 14px;
+    padding: 60px 20px; display: none;
+  }
+
+  ul#items { list-style: none; margin: 0; padding: 0; }
+
+  li.item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 13px 2px;
+    border-bottom: 1px dashed var(--line);
+  }
+
+  .check {
+    flex: 0 0 auto; width: 22px; height: 22px;
+    border: 2px solid var(--tab-color, var(--ink));
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .check svg { width: 14px; height: 14px; opacity: 0; transition: opacity 0.12s; }
+  li.done .check { background: var(--tab-color, var(--ink)); }
+  li.done .check svg { opacity: 1; }
+  li.done .check svg path { stroke: var(--paper-raised); }
+
+  .item-text { flex: 1; font-size: 16px; line-height: 1.3; word-break: break-word; }
+  li.done .item-text {
+    color: var(--ink-soft);
+    text-decoration: line-through;
+    text-decoration-color: var(--ink-soft);
+    text-decoration-thickness: 1.5px;
+  }
+
+  .item-meta {
+    flex: 0 0 auto; font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+    color: var(--ink-soft); opacity: 0.7; width: 18px; text-align: center;
+  }
+
+  .delete-btn {
+    flex: 0 0 auto; border: none; background: none; color: var(--ink-soft);
+    font-size: 18px; padding: 4px 6px; cursor: pointer; opacity: 0.5; line-height: 1;
+  }
+
+  /* --- Barre d'ajout --- */
+  #add-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    max-width: 560px; margin: 0 auto;
+    background: var(--paper-raised);
+    border-top: 1px solid var(--line);
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    display: flex; gap: 8px;
+  }
+  #new-item {
+    flex: 1; border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; font-size: 16px; font-family: inherit;
+    background: var(--paper); color: var(--ink);
+  }
+  #new-item:focus { outline: none; border-color: var(--tab-color, var(--ink)); }
+  #add-btn {
+    flex: 0 0 auto; width: 46px; border: none; border-radius: 8px;
+    background: var(--tab-color, var(--ink)); color: var(--paper-raised);
+    font-size: 22px; cursor: pointer;
+  }
+  #add-btn:active { transform: scale(0.95); }
+
+  /* --- Barre du haut : clear + user --- */
+  #topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px 0; font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    color: var(--ink-soft);
+  }
+  #clear-done {
+    border: none; background: none; color: var(--ink-soft);
+    font-family: inherit; font-size: 11px; text-decoration: underline;
+    cursor: pointer; padding: 4px;
+  }
+  #user-chip { display: flex; align-items: center; gap: 6px; }
+  #user-chip img { width: 20px; height: 20px; border-radius: 50%; }
+  #logout-btn { border: none; background: none; color: var(--ink-soft); font-family: inherit; font-size: 11px; cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="login-screen">
+    <h1>DDSHOP — COURSES</h1>
+    <p>Liste de courses partagée. Connecte-toi avec ton compte Google pour synchroniser en temps réel.</p>
+    <button id="login-btn">Se connecter avec Google</button>
+    <p id="login-error">Ce compte n'est pas autorisé sur cette appli.</p>
+  </div>
+
+  <div id="main-screen" style="display:none; flex:1; flex-direction:column; min-height:0;">
+    <div id="topbar">
+      <div id="user-chip"></div>
+      <button id="clear-done">Vider les cochés</button>
+      <button id="logout-btn">Déconnexion</button>
+    </div>
+    <div id="tabs"></div>
+    <div id="list-area">
+      <div id="empty-state">Liste vide. Ajoute un premier article ci-dessous.</div>
+      <ul id="items"></ul>
+    </div>
+    <div id="add-bar">
+      <input id="new-item" type="text" placeholder="Ajouter un article…" autocomplete="off">
+      <button id="add-btn">+</button>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut
+} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+import {
+  getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc,
+  query, orderBy, serverTimestamp, writeBatch
+} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
+// ============================================================
+// 1) CONFIGURATION A REMPLACER — voir README-SETUP.md
+// ============================================================
+const firebaseConfig = {
+  apiKey: "REMPLACE_MOI",
+  authDomain: "REMPLACE_MOI.firebaseapp.com",
+  projectId: "REMPLACE_MOI",
+  storageBucket: "REMPLACE_MOI.appspot.com",
+  messagingSenderId: "REMPLACE_MOI",
+  appId: "REMPLACE_MOI"
+};
+// ============================================================
+
+const LISTS = [
+  { id: "drive",      label: "Drive",      color: "var(--c-drive)" },
+  { id: "magasin",    label: "Magasin",    color: "var(--c-magasin)" },
+  { id: "bricolage",  label: "Bricolage",  color: "var(--c-bricolage)" },
+  { id: "bio",        label: "Bio",        color: "var(--c-bio)" },
+  { id: "ikea",       label: "Ikea",       color: "var(--c-ikea)" },
+  { id: "autre",      label: "Autre",      color: "var(--c-autre)" },
+];
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+let currentUser = null;
+let currentList = LISTS[0].id;
+let unsubscribe = null;
+
+const loginScreen = document.getElementById('login-screen');
+const mainScreen = document.getElementById('main-screen');
+const loginBtn = document.getElementById('login-btn');
+const loginError = document.getElementById('login-error');
+const logoutBtn = document.getElementById('logout-btn');
+const tabsEl = document.getElementById('tabs');
+const itemsEl = document.getElementById('items');
+const emptyState = document.getElementById('empty-state');
+const newItemInput = document.getElementById('new-item');
+const addBtn = document.getElementById('add-btn');
+const clearDoneBtn = document.getElementById('clear-done');
+const userChip = document.getElementById('user-chip');
+
+loginBtn.addEventListener('click', async () => {
+  loginError.style.display = 'none';
+  try {
+    await signInWithPopup(auth, provider);
+  } catch (e) {
+    console.error(e);
+    loginError.textContent = "Connexion impossible : " + e.message;
+    loginError.style.display = 'block';
+  }
+});
+
+logoutBtn.addEventListener('click', () => signOut(auth));
+
+onAuthStateChanged(auth, (user) => {
+  currentUser = user;
+  if (user) {
+    loginScreen.style.display = 'none';
+    mainScreen.style.display = 'flex';
+    userChip.innerHTML = `<img src="${user.photoURL || ''}" alt=""><span>${(user.displayName || user.email || '').split(' ')[0]}</span>`;
+    renderTabs();
+    switchList(currentList);
+  } else {
+    mainScreen.style.display = 'none';
+    loginScreen.style.display = 'flex';
+    if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+  }
+});
+
+function renderTabs() {
+  tabsEl.innerHTML = '';
+  LISTS.forEach(list => {
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (list.id === currentList ? ' active' : '');
+    btn.textContent = list.label;
+    btn.style.setProperty('--tab-color', list.color);
+    btn.addEventListener('click', () => switchList(list.id));
+    tabsEl.appendChild(btn);
+  });
+}
+
+function switchList(listId) {
+  currentList = listId;
+  const list = LISTS.find(l => l.id === listId);
+  document.documentElement.style.setProperty('--tab-color', list.color);
+  [...tabsEl.children].forEach((el, i) => {
+    el.classList.toggle('active', LISTS[i].id === listId);
+  });
+  addBtn.style.setProperty('--tab-color', list.color);
+
+  if (unsubscribe) unsubscribe();
+
+  const itemsRef = collection(db, 'listes', listId, 'items');
+  const q = query(itemsRef, orderBy('dateAjout', 'asc'));
+  unsubscribe = onSnapshot(q, (snap) => {
+    renderItems(snap.docs);
+  }, (err) => {
+    console.error('Erreur de synchro :', err);
+  });
+}
+
+function renderItems(docs) {
+  itemsEl.innerHTML = '';
+  emptyState.style.display = docs.length === 0 ? 'block' : 'none';
+
+  docs.forEach(docSnap => {
+    const data = docSnap.data();
+    const li = document.createElement('li');
+    li.className = 'item' + (data.coche ? ' done' : '');
+
+    const check = document.createElement('div');
+    check.className = 'check';
+    check.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M4 12l6 6L20 6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    check.addEventListener('click', () => {
+      updateDoc(doc(db, 'listes', currentList, 'items', docSnap.id), { coche: !data.coche });
+    });
+
+    const text = document.createElement('div');
+    text.className = 'item-text';
+    text.textContent = data.nom;
+
+    const meta = document.createElement('div');
+    meta.className = 'item-meta';
+    meta.textContent = data.ajouteParInitiale || '';
+    meta.title = data.ajoutePar || '';
+
+    const del = document.createElement('button');
+    del.className = 'delete-btn';
+    del.textContent = '✕';
+    del.addEventListener('click', () => {
+      deleteDoc(doc(db, 'listes', currentList, 'items', docSnap.id));
+    });
+
+    li.append(check, text, meta, del);
+    itemsEl.appendChild(li);
+  });
+}
+
+async function addItem() {
+  const value = newItemInput.value.trim();
+  if (!value || !currentUser) return;
+  newItemInput.value = '';
+  const itemsRef = collection(db, 'listes', currentList, 'items');
+  await addDoc(itemsRef, {
+    nom: value,
+    coche: false,
+    ajoutePar: currentUser.displayName || currentUser.email,
+    ajouteParInitiale: (currentUser.displayName || currentUser.email || '?')[0].toUpperCase(),
+    dateAjout: serverTimestamp()
+  });
+  newItemInput.focus();
+}
+
+addBtn.addEventListener('click', addItem);
+newItemInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') addItem(); });
+
+clearDoneBtn.addEventListener('click', async () => {
+  // Lecture ponctuelle des documents cochés de la liste courante, puis suppression groupée
+  const itemsRef = collection(db, 'listes', currentList, 'items');
+  const snapOnce = await new Promise((resolve) => {
+    const unsub = onSnapshot(itemsRef, (s) => { unsub(); resolve(s); });
+  });
+  const toDelete = snapOnce.docs.filter(d => d.data().coche);
+  if (toDelete.length === 0) return;
+  const batch = writeBatch(db);
+  toDelete.forEach(d => batch.delete(doc(db, 'listes', currentList, 'items', d.id)));
+  await batch.commit();
+});
+
+// Enregistrement du service worker pour le mode installable/offline
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
