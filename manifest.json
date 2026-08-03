@@ -1,6 +1,6 @@
 {
-  "name": "Ddshop — Listes de courses",
-  "short_name": "Ddshop",
+  "name": "Isa et DD — Listes de courses",
+  "short_name": "ISA+DD_LISTE",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#EFEDE6",
